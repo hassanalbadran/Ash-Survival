@@ -56,7 +56,10 @@ import com.example.ui.HomeHubScreen
 import com.example.ui.MainViewModel
 import com.example.ui.SettingsScreen
 import com.example.ui.theme.AshSurvivalTheme
+import androidx.compose.foundation.background
+import com.example.ui.theme.ObsidianVoid
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -84,23 +87,38 @@ private fun AshSurvivalRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefsManager = remember(context) { PreferencesManager(context.applicationContext) }
-    val localPrefs by prefsManager.prefsFlow.collectAsStateWithLifecycle(initialValue = LocalGamePrefs())
+    val localPrefsState by prefsManager.prefsFlow.collectAsStateWithLifecycle(initialValue = null)
+    val firebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    var currentUser by remember {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) return@DisposableEffect onDispose {}
+        val auth = Firebase.auth
+        val listener = FirebaseAuth.AuthStateListener { a -> currentUser = a.currentUser }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    if (!localPrefs.ageVerified) {
+    val localPrefs = localPrefsState
+    if (localPrefs == null) {
+        // Lightweight instant static frame so SurfaceSyncGroup finishes immediately while DataStore loads
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianVoid)
+        )
+    } else if (!localPrefs.ageVerified) {
         AgeGateScreen(
             onConfirmed18Plus = {
                 scope.launch { prefsManager.setAgeVerified(true) }
             }
         )
     } else if (currentUser == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(onAuthSuccess = {
+            currentUser = if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
+        })
     } else {
         val uid = currentUser!!.uid
         val displayEmail = currentUser?.email

@@ -15,30 +15,46 @@ enum class TileType(
     val hardness: Float,
     val primaryHex: Long,
     val accentHex: Long,
-    val dropItem: ItemId?,
     val emitsLight: Boolean = false
 ) {
-    AIR(0, "Air", false, 0f, 0x00000000, 0x00000000, null),
-    DIRT(1, "Dirt", true, 0.45f, 0xFF6B4A35, 0xFF543827, null),
-    GRASS(2, "Ash Grass", true, 0.45f, 0xFF6B4A35, 0xFF4E7A48, null),
-    STONE(3, "Stone", true, 0.95f, 0xFF5A6570, 0xFF414B54, ItemId.STONE_BLOCK),
-    DEEP_SLATE(4, "Deep Slate", true, 1.6f, 0xFF2E353D, 0xFF1F252B, ItemId.STONE_BLOCK),
-    WOOD_LOG(5, "Timber", false, 0.55f, 0xFF5C3D28, 0xFF3E2819, ItemId.WOOD),
-    LEAVES(6, "Leaves", false, 0.25f, 0xFF3A5A40, 0xFF2A4230, ItemId.WOOD),
-    RUIN_BRICK(7, "Ruin Brick", true, 1.15f, 0xFF726B67, 0xFF4F4A46, ItemId.STONE_BLOCK),
-    SCRAP_METAL(8, "Scrap Metal", true, 1.25f, 0xFF6A7D8C, 0xFF93A8B5, ItemId.SCRAP),
-    IRON_ORE(9, "Iron Ore", true, 1.45f, 0xFF59636E, 0xFFE09F67, ItemId.IRON_ORE),
-    COAL_ORE(10, "Coal Ore", true, 0.95f, 0xFF555E66, 0xFF1A1E24, ItemId.COAL),
-    AMBER_ORE(11, "Amber Crystal", true, 1.9f, 0xFF424A56, 0xFFFFB703, ItemId.AMBER_SHARD, emitsLight = true),
-    SAND(12, "Sand", true, 0.4f, 0xFFC79D5B, 0xFFA67E43, null),
-    TOXIC_MUD(13, "Toxic Mud", true, 0.6f, 0xFF41543A, 0xFF7AE582, null, emitsLight = true),
-    WOOD_WALL(14, "Wood Wall", true, 0.8f, 0xFF8A5A36, 0xFF5D3A21, ItemId.WOOD_WALL),
-    BARRICADE(15, "Barricade", true, 1.25f, 0xFF9E6D43, 0xFF6E7D8C, ItemId.BARRICADE),
-    REINFORCED_WALL(16, "Reinforced Wall", true, 2.2f, 0xFF4D5D6C, 0xFF00D9C0, ItemId.REINFORCED_WALL),
-    TORCH(17, "Torch", false, 0.2f, 0xFF7A4B2A, 0xFFFFB703, ItemId.TORCH, emitsLight = true),
-    CAMPFIRE(18, "Campfire", false, 0.5f, 0xFF8A5A36, 0xFFFF6B2B, ItemId.CAMPFIRE, emitsLight = true),
-    SUPPLY_CRATE(19, "Supply Crate", false, 0.5f, 0xFF3E5E4E, 0xFF00D9C0, null, emitsLight = true),
-    TURRET(20, "Auto Turret", false, 0.9f, 0xFF2F3E4E, 0xFFFF6B2B, ItemId.TURRET, emitsLight = true);
+    AIR(0, "Air", false, 0f, 0x00000000, 0x00000000),
+    DIRT(1, "Dirt", true, 0.45f, 0xFF6B4A35, 0xFF543827),
+    GRASS(2, "Ash Grass", true, 0.45f, 0xFF6B4A35, 0xFF4E7A48),
+    STONE(3, "Stone", true, 0.95f, 0xFF5A6570, 0xFF414B54),
+    DEEP_SLATE(4, "Deep Slate", true, 1.6f, 0xFF2E353D, 0xFF1F252B),
+    WOOD_LOG(5, "Timber", false, 0.55f, 0xFF5C3D28, 0xFF3E2819),
+    LEAVES(6, "Leaves", false, 0.25f, 0xFF3A5A40, 0xFF2A4230),
+    RUIN_BRICK(7, "Ruin Brick", true, 1.15f, 0xFF726B67, 0xFF4F4A46),
+    SCRAP_METAL(8, "Scrap Metal", true, 1.25f, 0xFF6A7D8C, 0xFF93A8B5),
+    IRON_ORE(9, "Iron Ore", true, 1.45f, 0xFF59636E, 0xFFE09F67),
+    COAL_ORE(10, "Coal Ore", true, 0.95f, 0xFF555E66, 0xFF1A1E24),
+    AMBER_ORE(11, "Amber Crystal", true, 1.9f, 0xFF424A56, 0xFFFFB703, emitsLight = true),
+    SAND(12, "Sand", true, 0.4f, 0xFFC79D5B, 0xFFA67E43),
+    TOXIC_MUD(13, "Toxic Mud", true, 0.6f, 0xFF41543A, 0xFF7AE582, emitsLight = true),
+    WOOD_WALL(14, "Wood Wall", true, 0.8f, 0xFF8A5A36, 0xFF5D3A21),
+    BARRICADE(15, "Barricade", true, 1.25f, 0xFF9E6D43, 0xFF6E7D8C),
+    REINFORCED_WALL(16, "Reinforced Wall", true, 2.2f, 0xFF4D5D6C, 0xFF00D9C0),
+    TORCH(17, "Torch", false, 0.2f, 0xFF7A4B2A, 0xFFFFB703, emitsLight = true),
+    CAMPFIRE(18, "Campfire", false, 0.5f, 0xFF8A5A36, 0xFFFF6B2B, emitsLight = true),
+    SUPPLY_CRATE(19, "Supply Crate", false, 0.5f, 0xFF3E5E4E, 0xFF00D9C0, emitsLight = true),
+    TURRET(20, "Auto Turret", false, 0.9f, 0xFF2F3E4E, 0xFFFF6B2B, emitsLight = true);
+
+    val dropItem: ItemId?
+        get() = when (this) {
+            STONE, DEEP_SLATE, RUIN_BRICK -> ItemId.STONE_BLOCK
+            WOOD_LOG, LEAVES -> ItemId.WOOD
+            SCRAP_METAL -> ItemId.SCRAP
+            IRON_ORE -> ItemId.IRON_ORE
+            COAL_ORE -> ItemId.COAL
+            AMBER_ORE -> ItemId.AMBER_SHARD
+            WOOD_WALL -> ItemId.WOOD_WALL
+            BARRICADE -> ItemId.BARRICADE
+            REINFORCED_WALL -> ItemId.REINFORCED_WALL
+            TORCH -> ItemId.TORCH
+            CAMPFIRE -> ItemId.CAMPFIRE
+            TURRET -> ItemId.TURRET
+            else -> null
+        }
 
     companion object {
         private val byId = entries.associateBy { it.id }
@@ -64,7 +80,6 @@ enum class ItemId(
     val range: Float = 2.4f,
     val cooldown: Float = 0.45f,
     val miningPower: Float = 0.5f,
-    val placeTile: TileType? = null,
     val healAmount: Float = 0f,
     val hungerRestore: Float = 0f,
     val energyRestore: Float = 0f,
@@ -79,13 +94,13 @@ enum class ItemId(
     PISTOL("Survivor Pistol", "Reliable semi-auto sidearm", ItemCategory.RANGED, 0xFFADB5BD, damage = 28f, range = 12f, cooldown = 0.30f, usesAmmo = true),
     SHOTGUN("Pump Shotgun", "Fires 5 lethal pellets at close range", ItemCategory.RANGED, 0xFFE63946, damage = 19f, range = 9.5f, cooldown = 0.68f, pellets = 5, usesAmmo = true),
     CROSSBOW("Plasma Bow", "High-velocity piercing energy bolt", ItemCategory.RANGED, 0xFF7AE582, damage = 64f, range = 14f, cooldown = 0.55f, usesAmmo = true),
-    WOOD_WALL("Wood Wall", "Quick shelter against night waves", ItemCategory.BUILD, 0xFF8A5A36, placeTile = TileType.WOOD_WALL),
-    STONE_BLOCK("Stone Brick", "Durable ruin masonry", ItemCategory.BUILD, 0xFF6C757D, placeTile = TileType.RUIN_BRICK),
-    BARRICADE("Barricade", "Fortifies choke points", ItemCategory.BUILD, 0xFF9E6D43, placeTile = TileType.BARRICADE),
-    REINFORCED_WALL("Steel Wall", "Heavy-duty base armor", ItemCategory.BUILD, 0xFF00D9C0, placeTile = TileType.REINFORCED_WALL),
-    TORCH("Torch", "Lights up caves and dark nights", ItemCategory.BUILD, 0xFFFFB703, placeTile = TileType.TORCH),
-    CAMPFIRE("Campfire", "Warmth & passive healing nearby", ItemCategory.BUILD, 0xFFFF6B2B, placeTile = TileType.CAMPFIRE),
-    TURRET("Auto Turret", "Automatically targets nearby zombies", ItemCategory.BUILD, 0xFFFF4D6D, placeTile = TileType.TURRET),
+    WOOD_WALL("Wood Wall", "Quick shelter against night waves", ItemCategory.BUILD, 0xFF8A5A36),
+    STONE_BLOCK("Stone Brick", "Durable ruin masonry", ItemCategory.BUILD, 0xFF6C757D),
+    BARRICADE("Barricade", "Fortifies choke points", ItemCategory.BUILD, 0xFF9E6D43),
+    REINFORCED_WALL("Steel Wall", "Heavy-duty base armor", ItemCategory.BUILD, 0xFF00D9C0),
+    TORCH("Torch", "Lights up caves and dark nights", ItemCategory.BUILD, 0xFFFFB703),
+    CAMPFIRE("Campfire", "Warmth & passive healing nearby", ItemCategory.BUILD, 0xFFFF6B2B),
+    TURRET("Auto Turret", "Automatically targets nearby zombies", ItemCategory.BUILD, 0xFFFF4D6D),
     BANDAGE("Bandage", "Restores +35 HP immediately", ItemCategory.HEAL, 0xFF7AE582, healAmount = 35f),
     MEDKIT("Medkit", "Restores +80 HP & +25 Energy", ItemCategory.HEAL, 0xFF00D9C0, healAmount = 80f, energyRestore = 25f),
     CANNED_FOOD("Rations", "Restores +45 Hunger & +15 HP", ItemCategory.HEAL, 0xFFFF9248, healAmount = 15f, hungerRestore = 45f),
@@ -96,6 +111,18 @@ enum class ItemId(
     IRON_ORE("Iron Ore", "Forges strong weapons & walls", ItemCategory.RESOURCE, 0xFFE09F67),
     COAL("Coal", "Fuel for torches & campfires", ItemCategory.RESOURCE, 0xFF495057),
     AMBER_SHARD("Amber Shard", "Rare crystal for endgame gear", ItemCategory.RESOURCE, 0xFFFFB703);
+
+    val placeTile: TileType?
+        get() = when (this) {
+            WOOD_WALL -> TileType.WOOD_WALL
+            STONE_BLOCK -> TileType.RUIN_BRICK
+            BARRICADE -> TileType.BARRICADE
+            REINFORCED_WALL -> TileType.REINFORCED_WALL
+            TORCH -> TileType.TORCH
+            CAMPFIRE -> TileType.CAMPFIRE
+            TURRET -> TileType.TURRET
+            else -> null
+        }
 
     companion object {
         fun safeFrom(raw: String): ItemId? = entries.firstOrNull { it.name == raw }

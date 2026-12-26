@@ -54,6 +54,7 @@ import com.example.game.GameCatalog
 import com.example.game.GameEngine
 import com.example.game.ItemCategory
 import com.example.game.ItemId
+import com.example.game.ItemIconCanvas
 import com.example.game.TileType
 import com.example.ui.theme.ObsidianVoid
 
@@ -135,11 +136,27 @@ fun WorldMapDialog(engine: GameEngine, onDismiss: () -> Unit) {
                     }
                 }
 
-                // Biome legend
+                // Map & Biome legend
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
+                        Text("You", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFFF6B2B)))
+                        Text("Camp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF00D9C0)))
+                        Text("Crates", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFE63946)))
+                        Text("Infected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Biome.entries.forEach { b ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(Color(b.colorHex)))
@@ -201,10 +218,13 @@ fun CraftingDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(recipe.output.colorHex).copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(recipe.output.colorHex).copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(recipe.output.colorHex)))
+                                    ItemIconCanvas(recipe.output, modifier = Modifier.size(34.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${recipe.output.titleEn} x${recipe.outputCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -266,7 +286,15 @@ fun BackpackDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(item.colorHex)))
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(item.colorHex).copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ItemIconCanvas(item, modifier = Modifier.size(32.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${item.titleEn} (x$qty)", style = MaterialTheme.typography.titleMedium)
                                     Text(item.descEn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

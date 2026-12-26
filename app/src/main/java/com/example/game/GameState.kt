@@ -106,6 +106,11 @@ data class HudSnapshot(
 )
 
 data class ControlInput(
+    var moveAxisX: Float = 0f,
+    var moveAxisY: Float = 0f,
+    var aimAxisX: Float = 0f,
+    var aimAxisY: Float = 0f,
+    var isManualAiming: Boolean = false,
     var moveLeft: Boolean = false,
     var moveRight: Boolean = false,
     var moveUp: Boolean = false,

@@ -31,6 +31,8 @@ class GameEngine(
 
     var playerX: Float = worldModel.playerX.toFloat().coerceIn(2f, world.width - 3f)
     var playerY: Float = worldModel.playerY.toFloat().coerceIn(2f, world.height - 4f)
+    var smoothCamX: Float = playerX
+    var smoothCamY: Float = playerY - 1.15f
     var playerVx: Float = 0f
     var playerVy: Float = 0f
     var facingRight: Boolean = true
@@ -45,6 +47,7 @@ class GameEngine(
     var attackCooldown: Float = 0f
     var muzzleFlashTimer: Float = 0f
     var hitFlashTimer: Float = 0f
+    var hitStopTimer: Float = 0f
     var screenShake: Float = 0f
 
     var health: Float = worldModel.health.toFloat().coerceIn(1f, 250f)
@@ -79,6 +82,8 @@ class GameEngine(
     var miningX: Int = -1
     var miningY: Int = -1
     var miningProgress: Float = 0f
+    var targetTileX: Int = -1
+    var targetTileY: Int = -1
     var aimTargetX: Float? = null
     var aimTargetY: Float? = null
 
@@ -96,7 +101,7 @@ class GameEngine(
     private var dirtyForSave = false
     private var tickCounter = 0L
     private var smoothedFps = 60f
-    private val rng = Random(System.currentTimeMillis())
+    private val rng = Random(worldModel.seed + 1337L)
 
     var onFeedbackEvent: ((FeedbackEvent) -> Unit)? = null
 
@@ -104,6 +109,8 @@ class GameEngine(
 
     init {
         resolveSpawnSafety()
+        smoothCamX = playerX
+        smoothCamY = playerY - 1.15f
         spawnZombieNearEdge(forceWalker = true)
     }
 
@@ -125,13 +132,12 @@ class GameEngine(
     fun switchPerspective(next: CameraPerspective) {
         perspective = next
         if (next == CameraPerspective.TOP_DOWN) {
-            // Pull player up to surface if they switch underground or keep safe position
             playerVy = 0f
-            showBanner("View: Top-Down Tactical")
+            showBanner("Camera: Top-Down Tactical")
         } else if (next == CameraPerspective.ACTION_ZOOM) {
-            showBanner("View: Close Action Cam")
+            showBanner("Camera: Close Action Cam")
         } else {
-            showBanner("View: Side-View Sandbox")
+            showBanner("Camera: Side-View Sandbox")
         }
     }
 
@@ -161,7 +167,7 @@ class GameEngine(
         energy = (energy + itemId.energyRestore).coerceAtMost(100f)
         val label = if (itemId.healAmount > 0) "+${itemId.healAmount.toInt()} HP" else "+${itemId.titleEn}"
         addFloatingText(playerX, playerY - 2.1f, label, 0xFF7AE582)
-        spawnBurst(playerX, playerY - 1f, 0xFF7AE582, 8)
+        spawnBurst(playerX, playerY - 1f, 0xFF7AE582, 10)
         dirtyForSave = true
         return true
     }
@@ -197,11 +203,12 @@ class GameEngine(
     fun setWorldTapTarget(worldX: Float, worldY: Float, isContinuousHold: Boolean) {
         aimTargetX = worldX
         aimTargetY = worldY
-        if (isDead) return
-
         val tx = worldX.toInt()
         val ty = worldY.toInt()
         if (!world.inBounds(tx, ty)) return
+        targetTileX = tx
+        targetTileY = ty
+        if (isDead) return
 
         facingRight = worldX >= playerX
         facingAngle = atan2((worldY - playerY).toDouble(), (worldX - playerX).toDouble()).toFloat()
@@ -209,7 +216,7 @@ class GameEngine(
         val dist = hypot(worldX - playerX, worldY - (playerY - 0.9f))
         val tappedTile = world.get(tx, ty)
         val tappedZombie = zombies.firstOrNull {
-            abs(worldX - it.x) < it.type.widthTiles * 1.25f &&
+            abs(worldX - it.x) < it.type.widthTiles * 1.3f &&
                 worldY in (it.y - it.type.heightTiles - 0.6f)..(it.y + 0.6f)
         }
         val item = currentEquippedItem()
@@ -236,7 +243,7 @@ class GameEngine(
         }
 
         if ((actionMode == ActionMode.DIG || actionMode == ActionMode.AUTO) && tappedTile != TileType.AIR && dist <= 5.8f) {
-            mineBlockStep(tx, ty, if (isContinuousHold) 0.04f else 0.14f)
+            mineBlockStep(tx, ty, if (isContinuousHold) 0.045f else 0.16f)
             return
         }
 
@@ -251,8 +258,31 @@ class GameEngine(
             input.primaryActionHeld = false
             return
         }
+
+        // Manual twin-stick aim vector takes highest priority!
+        if (input.isManualAiming && hypot(input.aimAxisX, input.aimAxisY) > 0.18f) {
+            val ax = input.aimAxisX
+            val ay = input.aimAxisY
+            facingAngle = atan2(ay.toDouble(), ax.toDouble()).toFloat()
+            if (abs(ax) > 0.1f) facingRight = ax > 0f
+            val tx = playerX + ax * 6f
+            val ty = (playerY - if (perspective == CameraPerspective.TOP_DOWN) 0.1f else 0.95f) + ay * 6f
+            if (actionMode == ActionMode.DIG || item.category == ItemCategory.TOOL) {
+                val mtx = (playerX + ax * 1.6f).toInt()
+                val mty = ((playerY - 0.8f) + ay * 1.6f).toInt()
+                targetTileX = mtx
+                targetTileY = mty
+                if (world.get(mtx, mty) != TileType.AIR) {
+                    mineBlockStep(mtx, mty, dt)
+                    return
+                }
+            }
+            performAttackToward(tx, ty)
+            return
+        }
+
         if (item.category == ItemCategory.RANGED || actionMode == ActionMode.COMBAT) {
-            val target = if (autoAimEnabled) findNearestZombie(item.range + 1.5f) else null
+            val target = if (autoAimEnabled) findNearestZombie(item.range + 2f) else null
             if (target != null) {
                 facingRight = target.x >= playerX
                 performAttackToward(target.x, target.y - target.type.heightTiles * 0.55f)
@@ -264,7 +294,7 @@ class GameEngine(
             return
         }
         if (item.category == ItemCategory.MELEE) {
-            val target = findNearestZombie(item.range + 1.3f)
+            val target = findNearestZombie(item.range + 1.4f)
             if (target != null) {
                 facingRight = target.x >= playerX
                 performAttackToward(target.x, target.y - target.type.heightTiles * 0.55f)
@@ -289,6 +319,8 @@ class GameEngine(
             )
             val hit = candidates.firstOrNull { world.inBounds(it.first, it.second) && world.get(it.first, it.second) != TileType.AIR }
             if (hit != null) {
+                targetTileX = hit.first
+                targetTileY = hit.second
                 mineBlockStep(hit.first, hit.second, dt)
             } else {
                 performAttackToward(playerX + dir * 2.3f, playerY - 0.9f)
@@ -298,27 +330,30 @@ class GameEngine(
         if (item.placeTile != null) {
             val tx = (playerX + if (facingRight) 1.6f else -1.6f).toInt()
             val ty = (playerY - 0.6f).toInt()
+            targetTileX = tx
+            targetTileY = ty
             tryPlaceBlock(tx, ty, item)
         }
     }
 
-    private fun tryPlaceBlock(tx: Int, ty: Int, item: ItemId) {
-        val tile = item.placeTile ?: return
-        if ((inventory[item] ?: 0) <= 0) return
-        if (!world.inBounds(tx, ty)) return
-        if (world.get(tx, ty) != TileType.AIR) return
+    fun tryPlaceBlock(tx: Int, ty: Int, item: ItemId): Boolean {
+        val tile = item.placeTile ?: return false
+        if ((inventory[item] ?: 0) <= 0) return false
+        if (!world.inBounds(tx, ty)) return false
+        if (world.get(tx, ty) != TileType.AIR) return false
         if (tile.solid && abs(tx + 0.5f - playerX) < 0.72f && ty.toFloat() in (playerY - 1.75f)..(playerY + 0.05f)) {
-            return
+            return false
         }
         world.set(tx, ty, tile)
         inventory[item] = (inventory[item] ?: 1) - 1
         if ((inventory[item] ?: 0) <= 0) inventory.remove(item)
-        spawnBurst(tx + 0.5f, ty + 0.5f, tile.accentHex, 6)
+        spawnBurst(tx + 0.5f, ty + 0.5f, tile.accentHex, 7)
         score += 4
         dirtyForSave = true
+        return true
     }
 
-    private fun mineBlockStep(tx: Int, ty: Int, dt: Float) {
+    fun mineBlockStep(tx: Int, ty: Int, dt: Float) {
         val tile = world.get(tx, ty)
         if (tile == TileType.AIR) return
         if (tile == TileType.SUPPLY_CRATE) {
@@ -334,7 +369,7 @@ class GameEngine(
         miningProgress += (dt * power) / tile.hardness.coerceAtLeast(0.25f)
         attackSwingTimer = 0.16f
         attackSwingDuration = 0.16f
-        if (rng.nextFloat() < 0.28f) {
+        if (rng.nextFloat() < 0.3f) {
             spawnBurst(tx + 0.5f, ty + 0.5f, tile.primaryHex, 2)
         }
         if (miningProgress >= 1f) {
@@ -342,8 +377,8 @@ class GameEngine(
             miningProgress = 0f
             miningX = -1
             miningY = -1
-            screenShake = 0.12f
-            spawnBurst(tx + 0.5f, ty + 0.5f, tile.accentHex, 10)
+            screenShake = 0.14f
+            spawnBurst(tx + 0.5f, ty + 0.5f, tile.accentHex, 12)
             tile.dropItem?.let { drop ->
                 lootDrops.add(LootDrop(tx + 0.5f, ty + 0.5f, -3.5f, drop, 1))
             }
@@ -359,7 +394,7 @@ class GameEngine(
 
     private fun openSupplyCrate(tx: Int, ty: Int) {
         world.set(tx, ty, TileType.AIR)
-        spawnBurst(tx + 0.5f, ty + 0.5f, 0xFF00D9C0, 16)
+        spawnBurst(tx + 0.5f, ty + 0.5f, 0xFF00D9C0, 18)
         lootDrops.add(LootDrop(tx + 0.4f, ty + 0.3f, -4.5f, ItemId.AMMO, rng.nextInt(10, 22)))
         lootDrops.add(LootDrop(tx + 0.6f, ty + 0.3f, -4.0f, if (rng.nextBoolean()) ItemId.MEDKIT else ItemId.BANDAGE, if (rng.nextBoolean()) 1 else 2))
         lootDrops.add(LootDrop(tx + 0.5f, ty + 0.2f, -5.0f, ItemId.AMBER_SHARD, rng.nextInt(1, 3)))
@@ -377,33 +412,33 @@ class GameEngine(
         val outfitDmgMult = 1f + visualState.outfit.damageBonus + (level - 1) * 0.04f
         val baseDmg = if (item.damage > 0f) item.damage else 14f
         val dmg = baseDmg * outfitDmgMult
-        val cd = item.cooldown.coerceAtLeast(0.2f)
+        val cd = item.cooldown.coerceAtLeast(0.18f)
         attackCooldown = cd
         attackSwingTimer = 0.24f
         attackSwingDuration = 0.24f
-        energy = (energy - if (item.usesAmmo) 1.0f else 2.2f).coerceAtLeast(0f)
+        energy = (energy - if (item.usesAmmo) 0.9f else 2.0f).coerceAtLeast(0f)
 
         if (item.usesAmmo) {
             val ammo = inventory[ItemId.AMMO] ?: 0
             if (ammo <= 0) {
-                showBanner("Out of ammo! Craft ammo or switch to Katana")
+                showBanner("Out of ammo! Craft ammo or equip Katana")
                 return
             }
             inventory[ItemId.AMMO] = ammo - 1
             if (inventory[ItemId.AMMO] == 0) inventory.remove(ItemId.AMMO)
             muzzleFlashTimer = 0.09f
-            screenShake = if (item == ItemId.SHOTGUN) 0.28f else 0.14f
+            screenShake = if (item == ItemId.SHOTGUN) 0.26f else 0.13f
             val dx = targetX - playerX
             val dy = targetY - (playerY - if (perspective == CameraPerspective.TOP_DOWN) 0.2f else 1.05f)
-            val speed = 22f
+            val speed = 23f
             facingAngle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
             repeat(item.pellets) { i ->
-                val spread = if (item.pellets > 1) (i - item.pellets / 2) * 0.09f else (rng.nextFloat() - 0.5f) * 0.04f
+                val spread = if (item.pellets > 1) (i - item.pellets / 2) * 0.085f else (rng.nextFloat() - 0.5f) * 0.035f
                 val angle = facingAngle + spread
                 projectiles.add(
                     Projectile(
-                        x = playerX + cos(angle) * 0.55f,
-                        y = (playerY - if (perspective == CameraPerspective.TOP_DOWN) 0.2f else 1.05f) + sin(angle) * 0.55f,
+                        x = playerX + cos(angle) * 0.58f,
+                        y = (playerY - if (perspective == CameraPerspective.TOP_DOWN) 0.2f else 1.05f) + sin(angle) * 0.58f,
                         vx = cos(angle) * speed,
                         vy = sin(angle) * speed,
                         damage = dmg,
@@ -415,7 +450,7 @@ class GameEngine(
             }
             dirtyForSave = true
         } else {
-            val reach = item.range.coerceAtLeast(2.4f)
+            val reach = item.range.coerceAtLeast(2.5f)
             var hitAny = false
             val snapshot = zombies.toList()
             for (z in snapshot) {
@@ -423,15 +458,14 @@ class GameEngine(
                 val dy = (z.y - z.type.heightTiles * 0.5f) - (playerY - 0.9f)
                 val dist = hypot(dx, dy)
                 val inRange = if (perspective == CameraPerspective.TOP_DOWN) {
-                    dist <= reach + 0.8f
+                    dist <= reach + 0.9f
                 } else {
                     dist <= reach && (if (facingRight) dx >= -0.6f else dx <= 0.6f)
                 }
                 if (inRange) {
                     val isCrit = rng.nextFloat() < 0.22f
                     val finalDmg = if (isCrit) dmg * 1.65f else dmg
-                    val kb = if (dx >= 0) 4.8f else -4.8f
-                    damageZombie(z, finalDmg, isCrit, kb)
+                    damageZombie(z, finalDmg, isCrit, if (dx >= 0) 5.0f else -5.0f)
                     hitAny = true
                 }
             }
@@ -445,8 +479,9 @@ class GameEngine(
     private fun damageZombie(z: ZombieEntity, damage: Float, isCrit: Boolean, knockbackX: Float) {
         z.hp -= damage
         z.vx = knockbackX
-        if (perspective != CameraPerspective.TOP_DOWN) z.vy = -3.4f
+        if (perspective != CameraPerspective.TOP_DOWN) z.vy = -3.6f
         z.hitFlash = 0.14f
+        if (isCrit) hitStopTimer = 0.025f
         addFloatingText(
             z.x,
             z.y - z.type.heightTiles - 0.2f,
@@ -454,7 +489,7 @@ class GameEngine(
             if (isCrit) 0xFFFFB703 else 0xFFF1F5F8,
             isCrit = isCrit
         )
-        spawnBurst(z.x, z.y - z.type.heightTiles * 0.5f, if (isCrit) 0xFFFFB703 else 0xFFE63946, if (isCrit) 10 else 6)
+        spawnBurst(z.x, z.y - z.type.heightTiles * 0.5f, if (isCrit) 0xFFFFB703 else 0xFFE63946, if (isCrit) 12 else 7)
         if (z.hp <= 0f) {
             zombies.remove(z)
             kills++
@@ -489,7 +524,7 @@ class GameEngine(
             health = maxHealth
             energy = 100f
             showBanner("LEVEL UP! Level $level (+10 Max HP)")
-            spawnBurst(playerX, playerY - 1.0f, 0xFFFFB703, 22)
+            spawnBurst(playerX, playerY - 1.0f, 0xFFFFB703, 24)
             onFeedbackEvent?.invoke(FeedbackEvent.LEVEL_UP)
         }
     }
@@ -509,6 +544,10 @@ class GameEngine(
 
     fun step(rawDt: Float) {
         val dt = rawDt.coerceIn(0.001f, 0.05f)
+        if (hitStopTimer > 0f) {
+            hitStopTimer -= dt
+            return
+        }
         if (rawDt > 0f) {
             smoothedFps = smoothedFps * 0.9f + (1f / rawDt).coerceIn(10f, 120f) * 0.1f
         }
@@ -541,7 +580,7 @@ class GameEngine(
                 showBanner("BLOOD MOON RISES — Hordes Incoming!")
                 onFeedbackEvent?.invoke(FeedbackEvent.BOSS_ALERT)
             } else {
-                showBanner("Nightfall — Stay by the fire!")
+                showBanner("Nightfall — Stay near the fire!")
             }
         }
 
@@ -559,6 +598,14 @@ class GameEngine(
         updateLoot(dt)
         updateParticlesAndTexts(dt)
 
+        // Smooth camera interpolation with action lead
+        val lead = if (perspective == CameraPerspective.ACTION_ZOOM) (if (facingRight) 1.8f else -1.8f) else 0f
+        val targetCamX = playerX + lead
+        val targetCamY = playerY - (if (perspective == CameraPerspective.TOP_DOWN) 0f else 1.25f)
+        val lerpRate = (dt * 8.5f).coerceIn(0f, 1f)
+        smoothCamX += (targetCamX - smoothCamX) * lerpRate
+        smoothCamY += (targetCamY - smoothCamY) * lerpRate
+
         val px = playerX.toInt()
         val py = (playerY - 0.5f).toInt()
         if (!isDead) {
@@ -574,72 +621,76 @@ class GameEngine(
 
     private fun updatePlayerTopDown(dt: Float) {
         val speedBoost = 1f + visualState.outfit.speedBonus + (if (input.sprint && energy > 5f) 0.42f else 0f)
-        val moveSpeed = 8.2f * speedBoost
-        var ix = 0f
-        var iy = 0f
-        if (input.moveLeft) ix -= 1f
-        if (input.moveRight) ix += 1f
-        if (input.moveUp || input.jumpPressed) {
-            iy -= 1f
+        val moveSpeed = 8.4f * speedBoost
+        var ix = input.moveAxisX
+        var iy = input.moveAxisY
+        if (abs(ix) < 0.08f && abs(iy) < 0.08f) {
+            ix = (if (input.moveRight) 1f else 0f) - (if (input.moveLeft) 1f else 0f)
+            iy = (if (input.moveDown) 1f else 0f) - (if (input.moveUp || input.jumpPressed) 1f else 0f)
             input.jumpPressed = false
         }
-        if (input.moveDown) iy += 1f
-        val len = hypot(ix, iy)
-        if (len > 0f) {
-            ix /= len
-            iy /= len
-            facingAngle = atan2(iy.toDouble(), ix.toDouble()).toFloat()
-            if (abs(ix) > 0.1f) facingRight = ix > 0f
-            walkAnimPhase += dt * moveSpeed * 1.4f
+        val mag = hypot(ix, iy).coerceAtMost(1f)
+        if (mag > 0.08f) {
+            val nx = ix / hypot(ix, iy)
+            val ny = iy / hypot(ix, iy)
+            if (!input.isManualAiming) {
+                facingAngle = atan2(ny.toDouble(), nx.toDouble()).toFloat()
+                if (abs(nx) > 0.1f) facingRight = nx > 0f
+            }
+            walkAnimPhase += dt * moveSpeed * mag * 1.45f
+            playerVx = nx * moveSpeed * mag
+            playerVy = ny * moveSpeed * mag
+        } else {
+            playerVx *= 0.80f
+            playerVy *= 0.80f
         }
-        playerVx = ix * moveSpeed
-        playerVy = iy * moveSpeed
-        val nx = (playerX + playerVx * dt).coerceIn(2f, world.width - 2f)
-        val ny = (playerY + playerVy * dt).coerceIn(4f, world.height - 3f)
-        playerX = nx
-        playerY = ny
+        playerX = (playerX + playerVx * dt).coerceIn(2f, world.width - 2f)
+        playerY = (playerY + playerVy * dt).coerceIn(4f, world.height - 3f)
         grounded = true
-        updateSurvivalDrain(dt, moving = len > 0f)
+        updateSurvivalDrain(dt, moving = mag > 0.15f)
         world.exploredSectors.add(world.sectorForX(playerX.toInt()))
     }
 
     private fun updatePlayerSideView(dt: Float) {
         val speedBoost = 1f + visualState.outfit.speedBonus + (if (input.sprint && energy > 5f) 0.42f else 0f)
-        val moveSpeed = 7.4f * speedBoost
-        var targetVx = 0f
-        if (input.moveLeft) {
-            targetVx -= moveSpeed
-            facingRight = false
-            facingAngle = Math.PI.toFloat()
+        val moveSpeed = 7.6f * speedBoost
+        val axisX = if (abs(input.moveAxisX) > 0.1f) input.moveAxisX.coerceIn(-1f, 1f)
+        else ((if (input.moveRight) 1f else 0f) - (if (input.moveLeft) 1f else 0f))
+
+        val targetVx = axisX * moveSpeed
+        if (axisX < -0.1f) {
+            if (!input.isManualAiming) { facingRight = false; facingAngle = Math.PI.toFloat() }
+        } else if (axisX > 0.1f) {
+            if (!input.isManualAiming) { facingRight = true; facingAngle = 0f }
         }
-        if (input.moveRight) {
-            targetVx += moveSpeed
-            facingRight = true
-            facingAngle = 0f
+
+        // Swipe up on joystick triggers jump smoothly!
+        if (input.moveAxisY < -0.58f && grounded) {
+            input.jumpPressed = true
         }
 
         val accel = if (grounded) 48f else 28f
         playerVx += ((targetVx - playerVx) * (accel * dt).coerceAtMost(1f))
         if (abs(playerVx) > 0.4f && grounded) {
-            walkAnimPhase += dt * (abs(playerVx) * 1.65f)
+            walkAnimPhase += dt * (abs(playerVx) * 1.7f)
         }
 
         updateSurvivalDrain(dt, moving = abs(playerVx) > 2f)
 
-        if (grounded) coyoteTimer = 0.11f else coyoteTimer -= dt
+        if (grounded) coyoteTimer = 0.12f else coyoteTimer -= dt
         if (input.jumpPressed) {
-            jumpBufferTimer = 0.12f
+            jumpBufferTimer = 0.13f
             input.jumpPressed = false
         } else {
             jumpBufferTimer -= dt
         }
         if (jumpBufferTimer > 0f && coyoteTimer > 0f && energy >= 4f) {
-            playerVy = -11.9f - (visualState.outfit.speedBonus * 3.5f)
+            playerVy = -12.1f - (visualState.outfit.speedBonus * 3.5f)
             grounded = false
             coyoteTimer = 0f
             jumpBufferTimer = 0f
             energy = (energy - 3.5f).coerceAtLeast(0f)
-            spawnBurst(playerX, playerY, 0xFF9AA8B6, 4)
+            spawnBurst(playerX, playerY, 0xFFB0BEC5, 5)
         }
 
         playerVy = (playerVy + 28f * dt).coerceAtMost(18f)
@@ -669,6 +720,7 @@ class GameEngine(
             val leftSolid = world.get((playerX - halfW * 0.85f).toInt(), fy).solid
             val rightSolid = world.get((playerX + halfW * 0.85f).toInt(), fy).solid
             if (leftSolid || rightSolid) {
+                if (!grounded && playerVy > 6f) spawnBurst(playerX, fy.toFloat(), 0xFFB0BEC5, 4)
                 playerY = fy.toFloat() - 0.001f
                 playerVy = 0f
                 grounded = true
@@ -802,7 +854,7 @@ class GameEngine(
         }
     }
 
-    private fun spawnZombieNearEdge(forceWalker: Boolean = false, forceType: ZombieType? = null) {
+    fun spawnZombieNearEdge(forceWalker: Boolean = false, forceType: ZombieType? = null) {
         val side = if (rng.nextBoolean()) 1 else -1
         val sx = (playerX + side * rng.nextInt(11, 18)).toInt().coerceIn(3, world.width - 4)
         val sy = if (perspective == CameraPerspective.TOP_DOWN) {
@@ -882,6 +934,8 @@ class GameEngine(
 
     private fun triggerDeath() {
         isDead = true
+        input.moveAxisX = 0f
+        input.moveAxisY = 0f
         input.moveLeft = false
         input.moveRight = false
         input.moveUp = false
@@ -898,6 +952,8 @@ class GameEngine(
         playerY = world.surfaceHeights[world.width / 2].toFloat() - 0.1f
         playerVx = 0f
         playerVy = 0f
+        smoothCamX = playerX
+        smoothCamY = playerY - 1.25f
         zombies.clear()
         showBanner("Respawned at camp!")
         dirtyForSave = true
