@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated survivor profile, character customization, graphics preset, and lifetime stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Survivor display name (1-40 chars)." },
+        "selectedOutfit": {
+          "type": "string",
+          "enum": ["VANGUARD", "CRIMSON", "NEON_SCOUT", "DESERT_NOMAD", "SHADOW_VIPER"],
+          "description": "Currently equipped female heroine outfit."
+        },
+        "selectedHairStyle": {
+          "type": "string",
+          "enum": ["HIGH_PONYTAIL", "WAVY_BOB", "COMBAT_BRAID", "LONG_FLOW"],
+          "description": "Heroine hairstyle."
+        },
+        "selectedHairColor": { "type": "string", "description": "Hair color key or hex string." },
+        "selectedSkinTone": { "type": "string", "description": "Skin tone key." },
+        "qualityPreset": {
+          "type": "string",
+          "enum": ["LOW", "BALANCED", "ULTRA"],
+          "description": "Device graphics scaling preset."
+        },
+        "totalKills": { "type": "integer", "description": "Lifetime zombie kills." },
+        "bestDaySurvived": { "type": "integer", "description": "Highest survival day reached." },
+        "level": { "type": "integer", "description": "Account survivor level." },
+        "xp": { "type": "integer", "description": "Experience points." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "selectedOutfit",
+        "selectedHairStyle",
+        "selectedHairColor",
+        "selectedSkinTone",
+        "qualityPreset",
+        "totalKills",
+        "bestDaySurvived",
+        "level",
+        "xp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameWorld": {
+      "title": "GameWorld",
+      "description": "Saved open-world sandbox state with procedural seed, tile deltas, inventory, and exploration progress.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "World name (1-40 chars)." },
+        "seed": { "type": "integer", "description": "Deterministic world generation seed." },
+        "width": { "type": "integer", "description": "World tile width." },
+        "height": { "type": "integer", "description": "World tile height." },
+        "dayCount": { "type": "integer", "description": "Current survival day." },
+        "timeOfDay": { "type": "number", "description": "Cycle fraction 0.0..1.0." },
+        "playerX": { "type": "number", "description": "Player tile X position." },
+        "playerY": { "type": "number", "description": "Player tile Y position." },
+        "health": { "type": "number", "description": "Current HP." },
+        "maxHealth": { "type": "number", "description": "Max HP." },
+        "hunger": { "type": "number", "description": "Current hunger 0..100." },
+        "energy": { "type": "number", "description": "Current energy/stamina 0..100." },
+        "kills": { "type": "integer", "description": "Zombies eliminated in this world." },
+        "score": { "type": "integer", "description": "World survival score." },
+        "inventoryCsv": { "type": "string", "description": "Compact serialized inventory entries itemId:qty." },
+        "equippedSlot": { "type": "integer", "description": "Selected hotbar slot index 0..7." },
+        "unlockedOutfitsCsv": { "type": "string", "description": "Unlocked outfit IDs." },
+        "exploredZonesCsv": { "type": "string", "description": "Discovered map sector indices." },
+        "worldDeltasCsv": { "type": "string", "description": "Modified blocks relative to seed as x:y:tileId." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "name",
+        "seed",
+        "width",
+        "height",
+        "dayCount",
+        "timeOfDay",
+        "playerX",
+        "playerY",
+        "health",
+        "maxHealth",
+        "hunger",
+        "energy",
+        "kills",
+        "score",
+        "inventoryCsv",
+        "equippedSlot",
+        "unlockedOutfitsCsv",
+        "exploredZonesCsv",
+        "worldDeltasCsv",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user survivor profile and customization settings."
+    },
+    "/users/{userId}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/GameWorld" },
+      "description": "Per-user saved open-world survival sandbox slots."
+    }
+  }
+}

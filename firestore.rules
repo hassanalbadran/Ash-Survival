@@ -1,0 +1,156 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOutfit(outfit) {
+      return outfit in ['VANGUARD', 'CRIMSON', 'NEON_SCOUT', 'DESERT_NOMAD', 'SHADOW_VIPER'];
+    }
+
+    function isValidHairStyle(style) {
+      return style in ['HIGH_PONYTAIL', 'WAVY_BOB', 'COMBAT_BRAID', 'LONG_FLOW'];
+    }
+
+    function isValidQuality(quality) {
+      return quality in ['LOW', 'BALANCED', 'ULTRA'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.selectedOutfit is string && isValidOutfit(data.selectedOutfit) &&
+        data.selectedHairStyle is string && isValidHairStyle(data.selectedHairStyle) &&
+        data.selectedHairColor is string && data.selectedHairColor.size() >= 1 && data.selectedHairColor.size() <= 20 &&
+        data.selectedSkinTone is string && data.selectedSkinTone.size() >= 1 && data.selectedSkinTone.size() <= 20 &&
+        data.qualityPreset is string && isValidQuality(data.qualityPreset) &&
+        data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 10000000 &&
+        data.bestDaySurvived is int && data.bestDaySurvived >= 1 && data.bestDaySurvived <= 100000 &&
+        data.level is int && data.level >= 1 && data.level <= 999 &&
+        data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameWorld(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.seed is int &&
+        data.width is int && data.width >= 64 && data.width <= 512 &&
+        data.height is int && data.height >= 48 && data.height <= 192 &&
+        data.dayCount is int && data.dayCount >= 1 && data.dayCount <= 100000 &&
+        data.timeOfDay is number && data.timeOfDay >= 0.0 && data.timeOfDay <= 1.0 &&
+        data.playerX is number && data.playerX >= 0.0 && data.playerX <= 512.0 &&
+        data.playerY is number && data.playerY >= 0.0 && data.playerY <= 192.0 &&
+        data.health is number && data.health >= 0.0 && data.health <= 250.0 &&
+        data.maxHealth is number && data.maxHealth >= 50.0 && data.maxHealth <= 250.0 &&
+        data.hunger is number && data.hunger >= 0.0 && data.hunger <= 100.0 &&
+        data.energy is number && data.energy >= 0.0 && data.energy <= 100.0 &&
+        data.kills is int && data.kills >= 0 && data.kills <= 10000000 &&
+        data.score is int && data.score >= 0 && data.score <= 1000000000 &&
+        data.inventoryCsv is string && data.inventoryCsv.size() <= 2000 &&
+        data.equippedSlot is int && data.equippedSlot >= 0 && data.equippedSlot <= 7 &&
+        data.unlockedOutfitsCsv is string && data.unlockedOutfitsCsv.size() <= 300 &&
+        data.exploredZonesCsv is string && data.exploredZonesCsv.size() <= 2000 &&
+        data.worldDeltasCsv is string && data.worldDeltasCsv.size() <= 180000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'selectedOutfit', 'selectedHairStyle',
+          'selectedHairColor', 'selectedSkinTone', 'qualityPreset',
+          'totalKills', 'bestDaySurvived', 'level', 'xp', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'selectedOutfit', 'selectedHairStyle',
+          'selectedHairColor', 'selectedSkinTone', 'qualityPreset',
+          'totalKills', 'bestDaySurvived', 'level', 'xp', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+        isValidUserProfile(incoming(), userId) &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'selectedOutfit', 'selectedHairStyle',
+          'selectedHairColor', 'selectedSkinTone', 'qualityPreset',
+          'totalKills', 'bestDaySurvived', 'level', 'xp', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /worlds/{worldId} {
+        allow get: if isOwner(userId) && isValidId(worldId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(worldId) &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'seed', 'width', 'height', 'dayCount', 'timeOfDay',
+            'playerX', 'playerY', 'health', 'maxHealth', 'hunger', 'energy',
+            'kills', 'score', 'inventoryCsv', 'equippedSlot',
+            'unlockedOutfitsCsv', 'exploredZonesCsv', 'worldDeltasCsv',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'seed', 'width', 'height', 'dayCount', 'timeOfDay',
+            'playerX', 'playerY', 'health', 'maxHealth', 'hunger', 'energy',
+            'kills', 'score', 'inventoryCsv', 'equippedSlot',
+            'unlockedOutfitsCsv', 'exploredZonesCsv', 'worldDeltasCsv',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidGameWorld(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+          isValidGameWorld(incoming(), userId) &&
+          isOwner(userId) &&
+          isValidId(worldId) &&
+          incoming().userId == existing().userId &&
+          incoming().seed == existing().seed &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'dayCount', 'timeOfDay', 'playerX', 'playerY',
+            'health', 'maxHealth', 'hunger', 'energy', 'kills', 'score',
+            'inventoryCsv', 'equippedSlot', 'unlockedOutfitsCsv',
+            'exploredZonesCsv', 'worldDeltasCsv', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(worldId);
+      }
+    }
+  }
+}

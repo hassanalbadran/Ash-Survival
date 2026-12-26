@@ -1,0 +1,6 @@
+{
+  "name": "Ash Survival",
+  "description": "18+ open-world zombie survival sandbox inspired by Terraria and Minecraft with mining, building, crafting, heroine customization, perspective switching, and cloud progress saving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
